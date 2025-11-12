@@ -1,0 +1,1259 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>移动端漫画翻书示例</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body, html {
+            height: 100%;
+            overflow: hidden;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+        }
+        
+        .page-container {
+            height: 100vh;
+            width: 200vw;
+            position: relative;
+            background-color: #f5f5f5;
+            overflow: hidden;
+        }
+        
+        .page {
+            position: absolute;
+            top: 0;
+            width: 100vw;
+            height: 100%;
+            transition: transform 0.5s ease-in-out;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        #pageA {
+            background-color: #e2d5b5;
+            color: #5a4b3c;
+            transform: translateX(0);
+        }
+        
+        #pageB {
+            background-color: #2196F3;
+            color: white;
+            transform: translateX(100%);
+            left: 100%;
+        }
+        
+        /* 漫画翻书样式 */
+        .book-container {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        
+        .book-controls {
+            position: absolute;
+            top: 50px;
+            display: flex;
+            gap: 20px;
+            z-index: 10;
+        }
+        
+        .book-btn {
+            padding: 10px 20px;
+            background-color: #8b7d6b;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            transition: all 0.3s ease;
+        }
+        
+        .book-btn.active {
+            background-color: #5a4b3c;
+            box-shadow: 0 6px 8px rgba(0, 0, 0, 0.15);
+        }
+        
+        /* 3D 书籍容器样式 */
+        .book {
+            position: relative;
+            width: 85%;
+            height: 70vh;
+            max-width: 400px;
+            perspective: 2000px;
+            margin-top: 30px;
+        }
+        
+        .book-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            transform-style: preserve-3d;
+        }
+        
+        /* 3D 页片样式 */
+        .page {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background-color: #f9f2e5;
+            border-radius: 4px;
+            box-shadow: 0 0 15px rgba(0, 0, 0, 0.1);
+            transform-style: preserve-3d;
+            backface-visibility: hidden;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            /* 固定翻页轴在左侧 */
+            transform-origin: left 0;
+            transition: transform 3s ease;
+        }
+        
+        .page::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 10px;
+            height: 100%;
+            background: linear-gradient(90deg, #d4c5a1, #e2d5b5);
+            border-right: 1px solid #c0b090;
+            z-index: 1;
+        }
+        
+        .page-front, .page-back {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            padding-left: 30px; /* 为书脊留出空间 */
+        }
+        
+        .page-back {
+            transform: rotateY(180deg);
+        }
+        
+        .page-content {
+            text-align: center;
+            max-width: 90%;
+        }
+        
+        .page-number {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            font-size: 0.9rem;
+            color: #8b7d6b;
+        }
+        
+        .page.turning {
+            transition: transform 3s ease;
+            /* 添加翻页时的阴影效果增强3D感 */
+            box-shadow: -5px 5px 20px rgba(0, 0, 0, 0.3);
+        }
+        
+        .page.turned {
+            transform: rotate3d(0, 1, 0, -180deg);
+        }
+        
+        /* 漫画内容样式 */
+        .comic-cover {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background-color: #f0e4cc;
+            border: 2px solid #d4c5a1;
+            border-radius: 8px;
+            padding: 30px;
+        }
+        
+        .comic-title {
+            font-size: 2rem;
+            font-weight: bold;
+            margin-bottom: 20px;
+            color: #5a4b3c;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.1);
+        }
+        
+        .comic-content {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        /* 图片容器样式 - 支持等比例缩放和留白 */
+        .image-container {
+            width: 100%;
+            height: 100%;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        .page-image {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+            border-radius: 8px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+        }
+        
+        /* 封面图片样式 */
+        .cover-image-container {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 10px;
+        }
+        
+        .cover-image {
+            max-width: calc(100% - 8px);
+            max-height: calc(100% - 8px);
+            object-fit: contain;
+            border-radius: 4px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+        }
+        
+        /* 圆润线稿风格 */
+        .round-line {
+            stroke: #5a4b3c;
+            stroke-width: 3;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            fill: none;
+        }
+        
+        .gesture-hint {
+            position: absolute;
+            bottom: 50px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            opacity: 0.8;
+            animation: fadeInOut 2s infinite;
+            color: #5a4b3c;
+        }
+        
+        @keyframes fadeInOut {
+            0%, 100% { opacity: 0.8; }
+            50% { opacity: 0.5; }
+        }
+        
+        .gesture-icon {
+            width: 40px;
+            height: 40px;
+            border: 2px solid #5a4b3c;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin-bottom: 10px;
+            position: relative;
+        }
+        
+        .gesture-icon::after {
+            content: '';
+            position: absolute;
+            width: 2px;
+            height: 8px;
+            background-color: #5a4b3c;
+            border-radius: 1px;
+            bottom: -10px;
+        }
+        
+        .gesture-text {
+            font-size: 0.9rem;
+            color: #5a4b3c;
+        }
+        
+        .turn-hint {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            font-size: 0.8rem;
+            color: #8b7d6b;
+            opacity: 0.7;
+        }
+        
+        /* 响应式设计 */
+        @media (max-width: 480px) {
+            .book {
+                width: 90%;
+                height: 65vh;
+            }
+            
+            .comic-title {
+                font-size: 1.5rem;
+            }
+            
+            .comic-illustration {
+                width: 150px;
+                height: 150px;
+            }
+            
+            .comic-panel {
+                max-width: 220px;
+                height: 160px;
+            }
+        }
+        
+        /* 翻页效果增强 */
+        .page-shadow {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, transparent 40%, rgba(0, 0, 0, 0.2) 100%);
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            pointer-events: none;
+        }
+        
+        .page.turning .page-shadow {
+            opacity: 1;
+        }
+        
+        /* 翻页后稳定状态样式 */
+        .page.turned {
+            transform: rotateY(-180deg) !important;
+            z-index: 0 !important;
+        }
+        
+        /* 增强翻页效果的过渡 */
+        .page.corner-turned {
+            transition: transform 0.2s ease;
+        }
+        
+        /* B页面：带状疱疹症状体验样式 */
+        #pageB {
+            background: linear-gradient(135deg, #2196F3 0%, #1976D2 100%);
+            color: white;
+            overflow: hidden;
+        }
+        
+        .symptom-experience-container {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            position: relative;
+        }
+        
+        .experience-header {
+            text-align: center;
+            margin-bottom: 30px;
+            position: absolute;
+            top: 50px;
+        }
+        
+        .experience-header h1 {
+            font-size: 1.8rem;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
+        }
+        
+        .experience-header p {
+            font-size: 1rem;
+            opacity: 0.9;
+        }
+        
+        /* 症状体验轴样式 */
+        .symptom-timeline {
+            width: 100%;
+            height: 60vh;
+            overflow: hidden;
+            position: relative;
+            margin: 20px 0;
+        }
+        
+        .symptom-slider {
+            display: flex;
+            width: 400%; /* 4个阶段，每个100% */
+            height: 100%;
+            transition: transform 0.5s ease;
+        }
+        
+        .symptom-stage {
+            width: 25%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        
+        .stage-image-container {
+            width: 100%;
+            height: 60%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+        
+        .stage-image {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+            border-radius: 12px;
+            box-shadow: 0 8px 16px rgba(0, 0, 0, 0.3);
+        }
+        
+        .stage-info {
+            text-align: center;
+            width: 100%;
+        }
+        
+        .stage-info h2 {
+            font-size: 1.4rem;
+            margin-bottom: 10px;
+        }
+        
+        .stage-info p {
+            font-size: 1rem;
+            margin-bottom: 15px;
+            line-height: 1.4;
+            opacity: 0.95;
+        }
+        
+        .symptom-level {
+            font-weight: bold;
+            font-size: 0.9rem;
+        }
+        
+        /* 症状级别指示器样式 */
+        .level-indicator {
+            padding: 4px 12px;
+            border-radius: 16px;
+            font-size: 0.8rem;
+            font-weight: bold;
+        }
+        
+        .level-indicator.low {
+            background-color: rgba(135, 206, 235, 0.8);
+            color: #000;
+        }
+        
+        .level-indicator.medium {
+            background-color: rgba(255, 165, 0, 0.8);
+            color: #000;
+        }
+        
+        .level-indicator.high {
+            background-color: rgba(255, 99, 71, 0.8);
+            color: #fff;
+        }
+        
+        .level-indicator.severe {
+            background-color: rgba(220, 20, 60, 0.8);
+            color: #fff;
+        }
+        
+        /* 滑动指示器样式 - 进度条 */
+        .slider-indicators {
+            position: absolute;
+            bottom: 100px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 80%;
+            max-width: 300px;
+        }
+        
+        .progress-track {
+            width: 100%;
+            height: 6px;
+            background-color: rgba(255, 255, 255, 0.3);
+            border-radius: 3px;
+            overflow: hidden;
+            position: relative;
+        }
+        
+        .progress-bar {
+            height: 100%;
+            width: 25%; /* 初始为25%，对应第一个阶段 */
+            background-color: #FF6B6B;
+            border-radius: 3px;
+            transition: width 0.3s ease;
+            position: relative;
+        }
+        
+        .progress-bar::after {
+            content: '';
+            position: absolute;
+            right: 0;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background-color: #FF6B6B;
+            box-shadow: 0 0 6px rgba(255, 107, 107, 0.8);
+        }
+        
+        /* 滑动提示样式 */
+        .slider-hint {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            opacity: 0.8;
+            position: absolute;
+            bottom: 60px;
+        }
+        
+        .hint-icon {
+            width: 40px;
+            height: 10px;
+            border: 2px solid white;
+            border-radius: 5px;
+            margin-bottom: 8px;
+            position: relative;
+        }
+        
+        .hint-icon::before,
+        .hint-icon::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            width: 6px;
+            height: 6px;
+            border-top: 2px solid white;
+            border-right: 2px solid white;
+            transform: translateY(-50%) rotate(-45deg);
+        }
+        
+        .hint-icon::before {
+            left: 8px;
+        }
+        
+        .hint-icon::after {
+            right: 8px;
+            transform: translateY(-50%) rotate(135deg);
+        }
+        
+        .slider-hint span {
+            font-size: 0.8rem;
+        }
+        
+        /* 响应式设计 */
+        @media (max-width: 480px) {
+            .experience-header h1 {
+                font-size: 1.5rem;
+            }
+            
+            .symptom-timeline {
+                height: 55vh;
+            }
+            
+            .stage-info h2 {
+                font-size: 1.2rem;
+            }
+            
+            .stage-info p {
+                font-size: 0.9rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="page-container">
+        <div id="pageA" class="page">
+            <div class="book-container">
+                <!-- 画册切换按钮 -->
+                <div class="book-controls">
+                    <button id="book1Btn" class="book-btn active">画册 1</button>
+                    <button id="book2Btn" class="book-btn">画册 2</button>
+                </div>
+                
+                <!-- 漫画书容器 -->
+                <div id="book1" class="book" style="display: block;">
+                    <div class="book-inner">
+                        <!-- 画册1 - 封面 -->
+                        <div class="page" data-page="0">
+                            <div class="page-shadow"></div>
+                            <div class="page-front">
+                                <div class="cover-image-container">
+                                    <img src="../pictures/pic-father-son/pictures-png/封面.png" alt="画册1封面" class="cover-image" />
+                                     
+                                </div>
+                            </div>
+                            <div class="page-back">
+                                <div class="image-container">
+                                    <img src="https://via.placeholder.com/400x600/F5EFE0/5a4b3c?text=第1页" alt="第1页" class="page-image" />
+                                </div>
+                                <span class="page-number">1</span>
+                            </div>
+                        </div>
+                        
+                        <!-- 画册1 - 第1-2页 -->
+                        <div class="page" data-page="1">
+                            <div class="page-shadow"></div>
+                            <div class="page-front">
+                                <div class="image-container">
+                                    <img src="../pictures/pic-father-son/pictures-png/art1.png" alt="第2页" class="page-image" />
+                                </div>
+                                <span class="page-number">1</span>
+                            </div>
+                            <div class="page-back">
+                                <div class="image-container">
+                                    <img src="https://via.placeholder.com/400x600/F5EFE0/5a4b3c?text=第3页" alt="第3页" class="page-image" />
+                                </div>
+                                <span class="page-number">3</span>
+                            </div>
+                        </div>
+                        
+                        <!-- 画册1 - 第3-4页 -->
+                        <div class="page" data-page="2">
+                            <div class="page-shadow"></div>
+                            <div class="page-front">
+                                <div class="image-container">
+                                    <img src="../pictures/pic-father-son/pictures-png/art2.png" alt="第4页" class="page-image" />
+                                </div>
+                                <span class="page-number">2</span>
+                            </div>
+                            <div class="page-back">
+                                <div class="image-container">
+                                    <img src="https://via.placeholder.com/400x600/F5EFE0/5a4b3c?text=第5页" alt="第5页" class="page-image" />
+                                </div>
+                                <span class="page-number">5</span>
+                            </div>
+                        </div>
+                        
+                        <!-- 画册1 - 第5-6页 -->
+                        <div class="page" data-page="3">
+                            <div class="page-shadow"></div>
+                            <div class="page-front">
+                                <div class="image-container">
+                                    <img src="../pictures/pic-father-son/pictures-png/art3.png" alt="第6页" class="page-image" />
+                                </div>
+                                <span class="page-number">3</span>
+                            </div>
+                            <div class="page-back">
+                                <div class="image-container">
+                                    <img src="https://via.placeholder.com/400x600/F5EFE0/5a4b3c?text=第7页" alt="第7页" class="page-image" />
+                                </div>
+                                <span class="page-number">7</span>
+                            </div>
+                        </div>
+                        
+                        <!-- 画册1 - 第7-8页 -->
+                        <div class="page" data-page="4">
+                            <div class="page-shadow"></div>
+                            <div class="page-front">
+                                <div class="image-container">
+                                    <img src="../pictures/pic-father-son/pictures-png/art4.png" alt="第8页" class="page-image" />
+                                </div>
+                                <span class="page-number">4</span>
+                            </div>
+                            <div class="page-back">
+                                <div class="image-container">
+                                    <img src="https://via.placeholder.com/400x600/F5EFE0/5a4b3c?text=第9页" alt="第9页" class="page-image" />
+                                </div>
+                                <span class="page-number">9</span>
+                            </div>
+                        </div>
+                        
+                        <!-- 画册1 - 第9-10页 -->
+                        <div class="page" data-page="5">
+                            <div class="page-shadow"></div>
+                            <div class="page-front">
+                                <div class="image-container">
+                                    <img src="../pictures/pic-father-son/pictures-png/art5.png" alt="第10页" class="page-image" />
+                                </div>
+                                <span class="page-number">5</span>
+                            </div>
+                            <div class="page-back">
+                                <div class="image-container">
+                                    <img src="https://via.placeholder.com/400x600/F5EFE0/5a4b3c?text=完+\n感谢阅读" alt="结束页" class="page-image" />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 画册2 -->
+                <div id="book2" class="book" style="display: none;">
+                    <div class="book-inner">
+                        <!-- 画册2 - 封面 -->
+                        <div class="page" data-page="0">
+                            <div class="page-shadow"></div>
+                            <div class="page-front">
+                                <div class="cover-image-container">
+                                    <img src="../pictures/pic-mother-daughter/封面mu.png" alt="画册2封面" class="cover-image" />
+                                     
+                                </div>
+                            </div>
+                            <div class="page-back">
+                                <div class="image-container">
+                                    <img src="https://via.placeholder.com/400x600/F5EFE0/5a4b3c?text=画册2+第1页" alt="画册2第1页" class="page-image" />
+                                </div>
+                                <span class="page-number">1</span>
+                            </div>
+                        </div>
+                        
+                        <!-- 画册2 - 第1-2页 -->
+                        <div class="page" data-page="1">
+                            <div class="page-shadow"></div>
+                            <div class="page-front">
+                                <div class="image-container">
+                                    <img src="../pictures/pic-mother-daughter/p1 mu.png" alt="画册2第2页" class="page-image" />
+                                </div>
+                                <span class="page-number">1</span>
+                            </div>
+                            <div class="page-back">
+                                <div class="image-container">
+                                    <img src="https://via.placeholder.com/400x600/F5EFE0/5a4b3c?text=画册2+第3页" alt="画册2第3页" class="page-image" />
+                                </div>
+                                <span class="page-number">3</span>
+                            </div>
+                        </div>
+                        
+                        <!-- 画册2 - 第3-4页 -->
+                        <div class="page" data-page="2">
+                            <div class="page-shadow"></div>
+                            <div class="page-front">
+                                <div class="image-container">
+                                    <img src="../pictures/pic-mother-daughter/p2 mu.png" alt="画册2第4页" class="page-image" />
+                                </div>
+                                <span class="page-number">2</span>
+                            </div>
+                            <div class="page-back">
+                                <div class="image-container">
+                                    <img src="https://via.placeholder.com/400x600/F5EFE0/5a4b3c?text=画册2+第5页" alt="画册2第5页" class="page-image" />
+                                </div>
+                                <span class="page-number">5</span>
+                            </div>
+                        </div>
+                        
+                        <!-- 画册2 - 第5-6页 -->
+                        <div class="page" data-page="3">
+                            <div class="page-shadow"></div>
+                            <div class="page-front">
+                                <div class="image-container">
+                                    <img src="../pictures/pic-mother-daughter/p3 mu.png" alt="画册2第6页" class="page-image" />
+                                </div>
+                                <span class="page-number">3</span>
+                            </div>
+                            <div class="page-back">
+                                <div class="image-container">
+                                    <img src="https://via.placeholder.com/400x600/F5EFE0/5a4b3c?text=画册2+第7页" alt="画册2第7页" class="page-image" />
+                                </div>
+                                <span class="page-number">7</span>
+                            </div>
+                        </div>
+                        
+                        <!-- 画册2 - 第7-8页 -->
+                        <div class="page" data-page="4">
+                            <div class="page-shadow"></div>
+                            <div class="page-front">
+                                <div class="image-container">
+                                    <img src="../pictures/pic-mother-daughter/p4 mu.png" alt="画册2第8页" class="page-image" />
+                                </div>
+                                <span class="page-number">4</span>
+                            </div>
+                            <div class="page-back">
+                                <div class="image-container">
+                                    <img src="https://via.placeholder.com/400x600/F5EFE0/5a4b3c?text=画册2+第9页" alt="画册2第9页" class="page-image" />
+                                </div>
+                                <span class="page-number">9</span>
+                            </div>
+                        </div>
+                        
+
+                    </div>
+                </div>
+                
+
+            </div>
+            
+            <div class="gesture-hint">
+                <div class="gesture-icon"></div>
+                <span class="gesture-text">向下滑动到页面 B</span>
+            </div>
+        </div>
+        
+        <!-- B页面：带状疱疹症状体验展示 -->
+        <div id="pageB" class="page">
+            <div class="symptom-experience-container">
+                <!-- 标题和说明 -->
+                <div class="experience-header">
+                    <h1>带状疱疹症状体验</h1>
+                    <p>左右滑动体验疾病发展过程</p>
+                </div>
+                
+                <!-- 症状体验轴 -->
+                <div class="symptom-timeline">
+                    <!-- 四个发病周期容器 -->
+                    <div class="symptom-slider">
+                        <!-- 周期1：潜伏期 -->
+                        <div class="symptom-stage" data-stage="1">
+                            <div class="stage-image-container">
+                                <img src="https://via.placeholder.com/500x500/87CEEB/000000?text=潜伏期+症状+轻微" alt="潜伏期症状" class="stage-image" />
+                            </div>
+                            <div class="stage-info">
+                                <h2>1. 潜伏期</h2>
+                                <p>初始阶段，可能出现轻微疲劳、低热或皮肤感觉异常</p>
+                                <div class="symptom-level">症状级别: <span class="level-indicator low">轻微</span></div>
+                            </div>
+                        </div>
+                        
+                        <!-- 周期2：前驱期 -->
+                        <div class="symptom-stage" data-stage="2">
+                            <div class="stage-image-container">
+                                <img src="https://via.placeholder.com/500x500/FFA500/000000?text=前驱期+局部+疼痛" alt="前驱期症状" class="stage-image" />
+                            </div>
+                            <div class="stage-info">
+                                <h2>2. 前驱期</h2>
+                                <p>局部皮肤出现刺痛、灼热感，触摸时有明显敏感</p>
+                                <div class="symptom-level">症状级别: <span class="level-indicator medium">中度</span></div>
+                            </div>
+                        </div>
+                        
+                        <!-- 周期3：发疹期 -->
+                        <div class="symptom-stage" data-stage="3">
+                            <div class="stage-image-container">
+                                <img src="https://via.placeholder.com/500x500/FF6347/000000?text=发疹期+水疱+形成" alt="发疹期症状" class="stage-image" />
+                            </div>
+                            <div class="stage-info">
+                                <h2>3. 发疹期</h2>
+                                <p>出现红色斑丘疹，迅速发展为水疱，疼痛加剧</p>
+                                <div class="symptom-level">症状级别: <span class="level-indicator high">严重</span></div>
+                            </div>
+                        </div>
+                        
+                        <!-- 周期4：溃疡期 -->
+                        <div class="symptom-stage" data-stage="4">
+                            <div class="stage-image-container">
+                                <img src="https://via.placeholder.com/500x500/DC143C/000000?text=溃疡期+剧烈+疼痛" alt="溃疡期症状" class="stage-image" />
+                            </div>
+                            <div class="stage-info">
+                                <h2>4. 溃疡期</h2>
+                                <p>水疱破裂形成溃疡，剧烈疼痛，可能伴随神经痛</p>
+                                <div class="symptom-level">症状级别: <span class="level-indicator severe">极严重</span></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 滑动指示器 -->
+                <div class="slider-indicators">
+                    <div class="progress-track">
+                        <div class="progress-bar" id="progressBar"></div>
+                    </div>
+                </div>
+                
+                <!-- 滑动提示 -->
+                <div class="slider-hint">
+                    <div class="hint-icon"></div>
+                    <span>左右滑动查看症状发展</span>
+                </div>
+            </div>
+            <div class="gesture-hint">
+                <div class="gesture-icon" style="transform: rotate(-90deg);"></div>
+                <span class="gesture-text">向右滑动返回</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            // 页面切换逻辑
+            const pageA = document.getElementById('pageA');
+            const pageB = document.getElementById('pageB');
+            let currentPage = 'A';
+            let startX = 0;
+            let currentX = 0;
+            let isDragging = false;
+            
+            // 翻书相关变量
+            let currentBook = 1;
+            let currentPageIndex = 0;
+            const book1 = document.getElementById('book1');
+            const book2 = document.getElementById('book2');
+            const book1Btn = document.getElementById('book1Btn');
+            const book2Btn = document.getElementById('book2Btn');
+            
+            // 翻书逻辑函数
+            function setupBookInteraction(bookElement) {
+                const pages = bookElement.querySelectorAll('.page');
+                let isTurning = false;
+                let startX, startY;
+                let cornerX, cornerY;
+                let cornerType = 'top-right'; // 默认右上角
+                let moveDistance = 0; // 记录滑动距离
+                let isForwardTurn = true; // 判断是向前翻还是向后翻
+                
+                // 重置所有页面
+                pages.forEach((page, index) => {
+                    page.style.transform = 'rotateY(0)';
+                    page.classList.remove('turned', 'turning', 'corner-turned');
+                    page.style.zIndex = pages.length - index;
+                });
+                
+                currentPageIndex = 0;
+                
+                // 通用翻页处理函数
+                function handlePageTurn(e) {
+                    if (isTurning) return;
+                    
+                    // 获取点击/触摸位置
+                    const clickX = e.type.startsWith('touch') ? e.touches[0].clientX : e.clientX;
+                    
+                    const bookRect = bookElement.getBoundingClientRect();
+                    const bookWidth = bookRect.width;
+                    const centerX = bookRect.left + bookWidth / 2;
+                    
+                    // 检测点击区域：左半屏向后翻，右半屏向前翻
+                    if (clickX <= centerX) {
+                        // 左半屏：向后翻（回退至前一页）
+                        if (currentPageIndex <= 0) return;
+                        isForwardTurn = false;
+                    }
+                    else {
+                        // 右半屏：向前翻（推进至下一页）
+                        if (currentPageIndex >= pages.length) return;
+                        isForwardTurn = true;
+                    }
+                    
+                    // 获取目标页面
+                    const targetPageIndex = isForwardTurn ? currentPageIndex : currentPageIndex - 1;
+                    const targetPage = pages[targetPageIndex];
+                    
+                    // 如果是向后翻，需要临时提高目标页的层级
+                    if (!isForwardTurn) {
+                        targetPage.style.zIndex = pages.length + 1;
+                    }
+                    
+                    // 直接触发翻页动画，无需滑动
+                    isTurning = true;
+                    targetPage.classList.add('turning');
+                    
+                    // 执行3D翻页动画
+                    targetPage.style.transition = 'transform 3s ease';
+                    if (isForwardTurn) {
+                        // 向前翻页：使用rotate3d实现沿Y轴的3D旋转
+                        targetPage.style.transform = 'rotate3d(0, 1, 0, -180deg)';
+                    } else {
+                        // 向后翻页：从翻转状态恢复
+                        targetPage.style.transform = 'rotate3d(0, 1, 0, 0deg)';
+                    }
+                    
+                    setTimeout(() => {
+                        // 翻页完成后设置稳定状态
+                        targetPage.style.transition = '';
+                        
+                        if (isForwardTurn) {
+                            // 向前翻页完成后，明确设置页面样式和状态
+                            targetPage.classList.add('turned');
+                            // 固定设置transform值，防止回弹
+                            targetPage.style.transform = 'rotate3d(0, 1, 0, -180deg)';
+                            // 降低已翻页的层级
+                            targetPage.style.zIndex = 0;
+                            // 确保索引正确更新
+                            currentPageIndex = Math.min(currentPageIndex + 1, pages.length);
+                        } else {
+                            // 向后翻页完成后，明确设置页面样式和状态
+                            targetPage.classList.remove('turned');
+                            // 固定设置transform值，防止回弹
+                            targetPage.style.transform = 'rotate3d(0, 1, 0, 0deg)';
+                            // 恢复正常层级并确保索引正确更新
+                            targetPage.style.zIndex = pages.length - targetPageIndex;
+                            currentPageIndex = Math.max(currentPageIndex - 1, 0);
+                        }
+                        
+                        // 确保所有页面的层级正确
+                        pages.forEach((page, index) => {
+                            if (index < currentPageIndex) {
+                                // 已翻过的页面保持较低层级
+                                if (index !== targetPageIndex) {
+                                    page.style.zIndex = 0;
+                                }
+                            } else if (index === currentPageIndex) {
+                                // 当前页面保持正确层级
+                                page.style.zIndex = pages.length - index;
+                            }
+                        });
+                        
+                        targetPage.classList.remove('turning');
+                        isTurning = false;
+                    }, 3000);
+                }
+                
+                // 添加触摸开始事件（直接触发翻页）
+                bookElement.addEventListener('touchstart', handlePageTurn);
+                
+                // 添加鼠标点击事件，确保桌面环境也能正常翻页
+                bookElement.addEventListener('click', function(e) {
+                    // 防止事件冒泡和重复触发
+                    e.stopPropagation();
+                    handlePageTurn(e);
+                });
+                
+                // 保留触摸移动事件，但仅用于提供视觉反馈，不再作为翻页条件
+                bookElement.addEventListener('touchmove', function(e) {
+                    // 禁止页面滚动，改善用户体验
+                    e.preventDefault();
+                }, { passive: false });
+                
+                // 移除触摸结束事件，因为不再需要根据滑动距离判断是否翻页
+            }
+            
+            // 画册切换函数
+            function switchBook(bookNumber) {
+                if (currentBook === bookNumber) return;
+                
+                currentBook = bookNumber;
+                
+                // 更新按钮状态
+                if (bookNumber === 1) {
+                    book1Btn.classList.add('active');
+                    book2Btn.classList.remove('active');
+                    book1.style.display = 'block';
+                    book2.style.display = 'none';
+                    setupBookInteraction(book1);
+                } else {
+                    book1Btn.classList.remove('active');
+                    book2Btn.classList.add('active');
+                    book1.style.display = 'none';
+                    book2.style.display = 'block';
+                    setupBookInteraction(book2);
+                }
+            }
+            
+            // 画册切换按钮事件
+            book1Btn.addEventListener('click', () => switchBook(1));
+            book2Btn.addEventListener('click', () => switchBook(2));
+            
+            // 初始化第一本画册
+            setupBookInteraction(book1);
+            
+            // 页面切换事件处理
+            document.addEventListener('touchstart', function(e) {
+                // 只有在非翻书区域触发页面切换
+                const isInBookArea = e.target.closest('.book');
+                if (isInBookArea) return;
+                
+                startX = e.touches[0].clientX;
+                isDragging = true;
+            });
+            
+            document.addEventListener('touchmove', function(e) {
+                // 只有在非翻书区域触发页面切换
+                const isInBookArea = e.target.closest('.book');
+                if (isInBookArea || !isDragging) return;
+                
+                currentX = e.touches[0].clientX;
+                const diff = currentX - startX;
+                
+                // 根据当前页面和滑动方向确定页面移动
+                if (currentPage === 'A' && diff < 0) {
+                    // 从A页面左滑
+                    pageA.style.transform = `translateX(${diff * 0.5}px)`;
+                    pageB.style.transform = `translateX(${100 + diff * 0.5}%)`;
+                } else if (currentPage === 'B' && diff > 0) {
+                    // 从B页面右滑
+                    pageA.style.transform = `translateX(${diff * 0.5 - 100}%)`;
+                    pageB.style.transform = `translateX(${diff * 0.5}%)`;
+                }
+            });
+            
+            document.addEventListener('touchend', function() {
+                if (!isDragging) return;
+                isDragging = false;
+                
+                const diff = currentX - startX;
+                const threshold = 100; // 切换阈值
+                
+                // 判断是否达到切换阈值
+                if (currentPage === 'A' && diff < -threshold) {
+                    // 切换到B页面
+                    pageA.style.transform = 'translateX(-100%)';
+                    pageB.style.transform = 'translateX(0)';
+                    currentPage = 'B';
+                } else if (currentPage === 'B' && diff > threshold) {
+                    // 切换到A页面
+                    pageA.style.transform = 'translateX(0)';
+                    pageB.style.transform = 'translateX(100%)';
+                    currentPage = 'A';
+                } else {
+                    // 恢复原位
+                    if (currentPage === 'A') {
+                        pageA.style.transform = 'translateX(0)';
+                        pageB.style.transform = 'translateX(100%)';
+                    } else {
+                        pageA.style.transform = 'translateX(-100%)';
+                        pageB.style.transform = 'translateX(0)';
+                    }
+                }
+            });
+            
+            // 防止页面滚动
+            document.addEventListener('touchmove', function(e) {
+                // 允许在翻书区域内的滚动
+                const isInBookArea = e.target.closest('.book');
+                const isInSliderArea = e.target.closest('.symptom-slider');
+                
+                // 仅在非翻书区域和非滑动区域阻止滚动
+                if (isInBookArea || isInSliderArea) return;
+                
+                e.preventDefault();
+            }, { passive: false });
+            
+            // B页面：带状疱疹症状体验交互逻辑
+            function initSymptomSlider() {
+                const slider = document.querySelector('.symptom-slider');
+                const progressBar = document.getElementById('progressBar');
+                const stages = document.querySelectorAll('.symptom-stage');
+                
+                if (!slider || !progressBar) return;
+                
+                let currentIndex = 0;
+                let startX = 0;
+                let moveX = 0;
+                let currentTranslate = 0;
+                let isDragging = false;
+                
+                // 震动反馈函数
+                function vibrate(intensity) {
+                    if (navigator.vibrate) {
+                        // 根据强度设置震动模式
+                        switch(intensity) {
+                            case 1: // 轻微
+                                navigator.vibrate(5);
+                                break;
+                            case 2: // 中度
+                                navigator.vibrate([10, 5, 10]);
+                                break;
+                            case 3: // 严重
+                                navigator.vibrate([15, 5, 15, 5, 15]);
+                                break;
+                            case 4: // 极严重
+                                navigator.vibrate([20, 5, 20, 5, 20, 5, 20]);
+                                break;
+                        }
+                    }
+                }
+                
+                // 更新进度条
+                function updateProgressBar(index) {
+                    const progress = ((index + 1) / stages.length) * 100;
+                    progressBar.style.width = `${progress}%`;
+                }
+                
+                // 滑动到指定索引
+                function slideTo(index) {
+                    currentIndex = Math.max(0, Math.min(index, stages.length - 1));
+                    currentTranslate = -currentIndex * 25; // 每个阶段25%
+                    slider.style.transform = `translateX(${currentTranslate}%)`;
+                    updateProgressBar(currentIndex);
+                    
+                    // 根据当前阶段触发震动反馈
+                    // 向右滑动（症状加重）时才触发震动
+                    if (index > currentIndex - 1) {
+                        vibrate(currentIndex + 1); // 阶段1-4对应强度1-4
+                    }
+                }
+                
+                // 触摸开始事件
+                slider.addEventListener('touchstart', function(e) {
+                    if (currentPage !== 'B') return;
+                    
+                    startX = e.touches[0].clientX;
+                    isDragging = true;
+                    slider.style.transition = 'none'; // 移除过渡效果，实现实时拖拽
+                });
+                
+                // 触摸移动事件
+                slider.addEventListener('touchmove', function(e) {
+                    if (!isDragging || currentPage !== 'B') return;
+                    
+                    moveX = e.touches[0].clientX;
+                    const diff = moveX - startX;
+                    const dragTranslate = currentTranslate + (diff / slider.offsetWidth) * 100;
+                    
+                    // 限制拖拽范围，防止过度拖拽
+                    const maxTranslate = 0;
+                    const minTranslate = -75; // 4个阶段，最大-75%
+                    const boundedTranslate = Math.max(minTranslate, Math.min(maxTranslate, dragTranslate));
+                    
+                    slider.style.transform = `translateX(${boundedTranslate}%)`;
+                    
+                    // 实时更新进度条
+                    const progress = ((-boundedTranslate / 75) * 100) / 4 * (stages.length);
+                    progressBar.style.width = `${Math.max(0, Math.min(100, progress))}%`;
+                });
+                
+                // 触摸结束事件 - 修复回弹问题
+                slider.addEventListener('touchend', function() {
+                    if (!isDragging || currentPage !== 'B') return;
+                    
+                    isDragging = false;
+                    slider.style.transition = 'transform 0.5s ease'; // 恢复过渡效果
+                    
+                    // 计算当前应该停留的位置
+                    const currentPosition = parseFloat(slider.style.transform.replace('translateX(', '').replace('%)', ''));
+                    
+                    // 根据当前位置计算应该停留的索引
+                    // 使用Math.round确保根据滑动的距离选择最近的阶段
+                    const targetIndex = Math.round(-currentPosition / 25);
+                    
+                    // 确保索引在有效范围内
+                    const boundedIndex = Math.max(0, Math.min(targetIndex, stages.length - 1));
+                    
+                    // 滑动到计算出的目标索引
+                    slideTo(boundedIndex);
+                });
+                
+                // 初始化
+                slideTo(0);
+            }
+            
+            // 页面切换时初始化/重置滑动器
+            document.addEventListener('touchend', function() {
+                if (currentPage === 'B') {
+                    // 延迟执行以确保页面切换完成
+                    setTimeout(initSymptomSlider, 300);
+                }
+            });
+            
+            // 初始化B页面滑动器（如果当前页面是B）
+            if (currentPage === 'B') {
+                initSymptomSlider();
+            }
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,1120 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>疾病病程可视化交互</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome -->
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    
+    <script>
+        // 配置Tailwind颜色主题
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#ef4444',
+                        secondary: '#f87171',
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <style>
+        /* 页面切换样式 */
+        .page-transition-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+        }
+        
+        /* 添加手势提示样式 */
+        .gesture-hint {
+            position: fixed;
+            bottom: 40px;
+            right: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            opacity: 0.8;
+            pointer-events: none;
+        }
+        
+        .gesture-icon {
+            width: 30px;
+            height: 30px;
+            background-color: rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin-bottom: 5px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        }
+        
+        .gesture-icon::after {
+            content: '→';
+            font-size: 18px;
+            font-weight: bold;
+            color: #333;
+        }
+        
+        .gesture-text {
+            font-size: 12px;
+            color: #333;
+            white-space: nowrap;
+        }
+    </style>
+    
+    <style type="text/tailwindcss">
+        @layer utilities {
+            /* 自定义工具类 */
+            .content-auto {
+                content-visibility: auto;
+            }
+            .progress-slider::-webkit-slider-thumb {
+                -webkit-appearance: none;
+                appearance: none;
+                width: 20px;
+                height: 20px;
+                border-radius: 50%;
+                background: #ef4444;
+                cursor: pointer;
+                background-color: #dc2626;
+            }
+            .progress-slider::-moz-range-thumb {
+                width: 20px;
+                height: 20px;
+                border-radius: 50%;
+                background: #ef4444;
+                cursor: pointer;
+                border: none;
+                background-color: #dc2626;
+            }
+        }
+    </style>
+    
+    <style>
+        /* 前驱期火焰动画 */
+        @keyframes flamePulse {
+            0%, 100% {
+                transform: scale(1);
+                opacity: 0.8;
+            }
+            50% {
+                transform: scale(0.8);
+                opacity: 1;
+            }
+        }
+        
+        .flame-animation {
+            animation: flamePulse 1s infinite ease-in-out;
+        }
+        
+        /* 火焰粒子燃烧动画 */
+        @keyframes flameBurn {
+            0% {
+                opacity: 0.7; /* 稍微提高初始透明度，使过渡更平滑 */
+                transform: scale(0.95) rotate(var(--init-rotate));
+            }
+            50% {
+                opacity: 1;
+                transform: scale(1.05) rotate(calc(var(--init-rotate) + 2deg)); /* 减少旋转幅度，增加稳定性 */
+            }
+            100% {
+                opacity: 0.8; /* 提高结束透明度，减少闪烁 */
+                transform: scale(0.98) rotate(calc(var(--init-rotate) - 1deg)); /* 减少旋转幅度 */
+            }
+        }
+        
+        /* 火焰粒子可见性类 */
+        .flame-visible {
+            opacity: 1 !important;
+            animation: flameBurn 1.2s infinite ease-in-out !important;
+        }
+        
+        /* 优化火焰粒子渲染性能 */
+        .flame-particle {
+            will-change: transform, opacity;
+            transform-style: preserve-3d;
+            backface-visibility: hidden; /* 提高动画性能 */
+        }
+        
+        /* 暗色模式下的火焰颜色 */
+        .dark .flame-particle i {
+            color: rgba(239, 68, 68, 0.6) !important;
+        }
+        
+        /* 发疹期泡泡动画 */
+        @keyframes bubbleAppear {
+            from {
+                transform: translate(var(--random-x), var(--random-y)) scale(0.4);
+                opacity: 1;
+            }
+            to {
+                transform: translate(0, 0) scale(1);
+                opacity: 1;
+            }
+        }
+        
+        .stage-button.rash-appear {
+            animation: bubbleAppear 600ms ease-in-out forwards;
+            opacity: 1;
+        }
+        
+        /* 结痂期动画 */
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: scale(0.8);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+        
+        @keyframes scabShed {
+            0% {
+                transform: translate(0, 0) scale(0.9);
+                opacity: 1;
+            }
+            60% {
+                transform: translate(var(--shed-x), var(--shed-y)) scale(0.8);
+                opacity: 0.9;
+            }
+            100% {
+                transform: translate(calc(var(--shed-x) * 2), calc(var(--shed-y) * 2)) scale(0.6);
+                opacity: 0.2;
+            }
+        }
+        
+        @keyframes scabReset {
+            from {
+                transform: translate(calc(var(--shed-x) * 2), calc(var(--shed-y) * 2)) scale(0.6);
+                opacity: 0.2;
+            }
+            to {
+                transform: translate(0, 0) scale(0.9);
+                opacity: 1;
+            }
+        }
+        
+        .scab-appear {
+            animation: fadeIn 300ms ease-out forwards;
+        }
+        
+        .scab-inner.shed {
+            animation: scabShed 1s ease-in-out forwards;
+        }
+        
+        .scab-inner.reset {
+            animation: scabReset 300ms ease-in-out forwards;
+        }
+        
+        /* 后遗痛期动画 */
+        @keyframes painFlash {
+            0% {
+                opacity: 0;
+                width: 20px;
+                transform: scaleX(0.5);
+            }
+            20% {
+                opacity: 1;
+                width: var(--random-w);
+                transform: scaleX(1);
+            }
+            40% {
+                opacity: 0.7;
+                width: var(--random-w);
+                box-shadow: 0 0 12px 2px currentColor;
+            }
+            60% {
+                opacity: 1;
+                width: var(--random-w);
+                transform: scaleX(1.1);
+            }
+            80% {
+                opacity: 0.5;
+                width: var(--random-w);
+                box-shadow: 0 0 6px 1px currentColor;
+            }
+            100% {
+                opacity: 0;
+                width: 20px;
+                transform: scaleX(0.5);
+            }
+        }
+        
+        .pain-flash {
+            animation: painFlash 2s infinite ease-in-out;
+        }
+        
+        /* 通用样式 */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body, html {
+            height: 100%;
+            overflow: hidden;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+        }
+        
+        .page-container {
+            height: 100vh;
+            width: 100vw;
+            position: relative;
+        }
+        
+        .page {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            transition: transform 0.5s ease-in-out;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        #pageB {
+            background-color: #e2d5b5;
+            color: #5a4b3c;
+            transform: translateY(0);
+        }
+        
+        .dark #pageB {
+            background-color: #8b7d6b;
+            color: #f5f5f5;
+        }
+    </style>
+</head>
+<body class="dark:bg-gray-900">
+    <div class="page-container">
+        <div id="pageB" class="page">
+            <!-- 功能说明banner - 悬浮在页面上方 -->
+            <div class="absolute top-24 left-1/2 transform -translate-x-1/2 max-w-2xl w-[90%] bg-amber-50 dark:bg-amber-900/30 rounded-xl p-4 border border-amber-200 dark:border-amber-800 shadow-lg z-10">
+                <h2 class="text-center text-xl font-bold text-gray-800 dark:text-white">带状疱疹症状体验</h2>
+            </div>
+            
+            <!-- 疾病病程可视化交互卡片 -->
+            <div class="max-w-2xl w-full bg-white dark:bg-gray-800 rounded-2xl shadow-xl p-6 md:p-8 opacity-100 transform-none flex flex-col items-center mt-24">
+                
+                <!-- 病程阶段可视化网格容器（核心效果载体） -->
+                <div id="visualizationContainer" class="w-full h-64 md:h-80 mb-8 rounded-xl overflow-hidden relative border-2 border-gray-200 dark:border-gray-700 bg-transparent">
+                    <!-- 前驱期内容 -->
+                    <div id="prodromalStage" class="absolute inset-0 bg-gradient-to-br from-red-100 to-red-200 dark:from-red-900 dark:to-red-800 hidden grid grid-cols-4 grid-rows-3 gap-4 p-8">
+                        <!-- 12个火焰粒子组件 -->
+                        <div class="flame-particle flex items-center justify-center w-10 h-10 sm:w-8 sm:h-8" style="--init-rotate: -12deg; --delay: 0ms;">
+                            <i class="fa fa-fire text-xl sm:text-2xl md:text-3xl" style="color: rgba(220,38,38,0.7); opacity: 0;"></i>
+                        </div>
+                        <div class="flame-particle flex items-center justify-center w-10 h-10 sm:w-8 sm:h-8" style="--init-rotate: 8deg; --delay: 150ms;">
+                            <i class="fa fa-fire text-xl sm:text-2xl md:text-3xl" style="color: rgba(220,38,38,0.7); opacity: 0;"></i>
+                        </div>
+                        <div class="flame-particle flex items-center justify-center w-10 h-10 sm:w-8 sm:h-8" style="--init-rotate: -5deg; --delay: 70ms;">
+                            <i class="fa fa-fire text-xl sm:text-2xl md:text-3xl" style="color: rgba(220,38,38,0.7); opacity: 0;"></i>
+                        </div>
+                        <div class="flame-particle flex items-center justify-center w-10 h-10 sm:w-8 sm:h-8" style="--init-rotate: 14deg; --delay: 220ms;">
+                            <i class="fa fa-fire text-xl sm:text-2xl md:text-3xl" style="color: rgba(220,38,38,0.7); opacity: 0;"></i>
+                        </div>
+                        <div class="flame-particle flex items-center justify-center w-10 h-10 sm:w-8 sm:h-8" style="--init-rotate: -8deg; --delay: 40ms;">
+                            <i class="fa fa-fire text-xl sm:text-2xl md:text-3xl" style="color: rgba(220,38,38,0.7); opacity: 0;"></i>
+                        </div>
+                        <div class="flame-particle flex items-center justify-center w-10 h-10 sm:w-8 sm:h-8" style="--init-rotate: 10deg; --delay: 180ms;">
+                            <i class="fa fa-fire text-xl sm:text-2xl md:text-3xl" style="color: rgba(220,38,38,0.7); opacity: 0;"></i>
+                        </div>
+                        <div class="flame-particle flex items-center justify-center w-10 h-10 sm:w-8 sm:h-8" style="--init-rotate: -15deg; --delay: 110ms;">
+                            <i class="fa fa-fire text-xl sm:text-2xl md:text-3xl" style="color: rgba(220,38,38,0.7); opacity: 0;"></i>
+                        </div>
+                        <div class="flame-particle flex items-center justify-center w-10 h-10 sm:w-8 sm:h-8" style="--init-rotate: 5deg; --delay: 270ms;">
+                            <i class="fa fa-fire text-xl sm:text-2xl md:text-3xl" style="color: rgba(220,38,38,0.7); opacity: 0;"></i>
+                        </div>
+                        <div class="flame-particle flex items-center justify-center w-10 h-10 sm:w-8 sm:h-8" style="--init-rotate: -10deg; --delay: 200ms;">
+                            <i class="fa fa-fire text-xl sm:text-2xl md:text-3xl" style="color: rgba(220,38,38,0.7); opacity: 0;"></i>
+                        </div>
+                        <div class="flame-particle flex items-center justify-center w-10 h-10 sm:w-8 sm:h-8" style="--init-rotate: 12deg; --delay: 90ms;">
+                            <i class="fa fa-fire text-xl sm:text-2xl md:text-3xl" style="color: rgba(220,38,38,0.7); opacity: 0;"></i>
+                        </div>
+                        <div class="flame-particle flex items-center justify-center w-10 h-10 sm:w-8 sm:h-8" style="--init-rotate: -3deg; --delay: 300ms;">
+                            <i class="fa fa-fire text-xl sm:text-2xl md:text-3xl" style="color: rgba(220,38,38,0.7); opacity: 0;"></i>
+                        </div>
+                        <div class="flame-particle flex items-center justify-center w-10 h-10 sm:w-8 sm:h-8" style="--init-rotate: 7deg; --delay: 140ms;">
+                            <i class="fa fa-fire text-xl sm:text-2xl md:text-3xl" style="color: rgba(220,38,38,0.7); opacity: 0;"></i>
+                        </div>
+                        
+                        <!-- 前驱期描述 -->
+                        <div class="absolute bottom-0 left-0 right-0 h-1/4 bg-gray-500/60 dark:bg-gray-700/70 flex items-center justify-center px-4">
+                            <p class="text-center text-gray-900 dark:text-white text-sm md:text-base">前驱期<br/>皮肤出现刺痛、瘙痒或灼烧感</p>
+                        </div>
+                    </div>
+                    
+                    <!-- 发疹期内容 -->
+                    <div id="rashStage" class="absolute inset-0 bg-gradient-to-br from-red-100 to-red-300 dark:from-red-800 dark:to-red-700 grid grid-cols-4 gap-4 p-8 w-full h-full hidden">
+                        <!-- 12个泡泡组件 -->
+                        <div class="stage-button aspect-square rounded-full bg-red-200 dark:bg-red-900 border border-red-300 dark:border-red-700 cursor-pointer relative" style="--random-x: 8px; --random-y: -6px; --index: 0;">
+                            <div class="absolute inset-0 bg-white/30 rounded-full scale-50"></div>
+                        </div>
+                        <div class="stage-button aspect-square rounded-full bg-red-200 dark:bg-red-900 border border-red-300 dark:border-red-700 cursor-pointer relative" style="--random-x: -4px; --random-y: 8px; --index: 1;">
+                            <div class="absolute inset-0 bg-white/30 rounded-full scale-50"></div>
+                        </div>
+                        <div class="stage-button aspect-square rounded-full bg-red-200 dark:bg-red-900 border border-red-300 dark:border-red-700 cursor-pointer relative" style="--random-x: 6px; --random-y: 4px; --index: 2;">
+                            <div class="absolute inset-0 bg-white/30 rounded-full scale-50"></div>
+                        </div>
+                        <div class="stage-button aspect-square rounded-full bg-red-200 dark:bg-red-900 border border-red-300 dark:border-red-700 cursor-pointer relative" style="--random-x: -8px; --random-y: -3px; --index: 3;">
+                            <div class="absolute inset-0 bg-white/30 rounded-full scale-50"></div>
+                        </div>
+                        <div class="stage-button aspect-square rounded-full bg-red-200 dark:bg-red-900 border border-red-300 dark:border-red-700 cursor-pointer relative" style="--random-x: 2px; --random-y: -8px; --index: 4;">
+                            <div class="absolute inset-0 bg-white/30 rounded-full scale-50"></div>
+                        </div>
+                        <div class="stage-button aspect-square rounded-full bg-red-200 dark:bg-red-900 border border-red-300 dark:border-red-700 cursor-pointer relative" style="--random-x: -5px; --random-y: 2px; --index: 5;">
+                            <div class="absolute inset-0 bg-white/30 rounded-full scale-50"></div>
+                        </div>
+                        <div class="stage-button aspect-square rounded-full bg-red-200 dark:bg-red-900 border border-red-300 dark:border-red-700 cursor-pointer relative" style="--random-x: 7px; --random-y: 5px; --index: 6;">
+                            <div class="absolute inset-0 bg-white/30 rounded-full scale-50"></div>
+                        </div>
+                        <div class="stage-button aspect-square rounded-full bg-red-200 dark:bg-red-900 border border-red-300 dark:border-red-700 cursor-pointer relative" style="--random-x: -3px; --random-y: -7px; --index: 7;">
+                            <div class="absolute inset-0 bg-white/30 rounded-full scale-50"></div>
+                        </div>
+                        <div class="stage-button aspect-square rounded-full bg-red-200 dark:bg-red-900 border border-red-300 dark:border-red-700 cursor-pointer relative" style="--random-x: 5px; --random-y: -4px; --index: 8;">
+                            <div class="absolute inset-0 bg-white/30 rounded-full scale-50"></div>
+                        </div>
+                        <div class="stage-button aspect-square rounded-full bg-red-200 dark:bg-red-900 border border-red-300 dark:border-red-700 cursor-pointer relative" style="--random-x: -6px; --random-y: 6px; --index: 9;">
+                            <div class="absolute inset-0 bg-white/30 rounded-full scale-50"></div>
+                        </div>
+                        <div class="stage-button aspect-square rounded-full bg-red-200 dark:bg-red-900 border border-red-300 dark:border-red-700 cursor-pointer relative" style="--random-x: 3px; --random-y: 3px; --index: 10;">
+                            <div class="absolute inset-0 bg-white/30 rounded-full scale-50"></div>
+                        </div>
+                        <div class="stage-button aspect-square rounded-full bg-red-200 dark:bg-red-900 border border-red-300 dark:border-red-700 cursor-pointer relative" style="--random-x: -7px; --random-y: -5px; --index: 11;">
+                            <div class="absolute inset-0 bg-white/30 rounded-full scale-50"></div>
+                        </div>
+                        
+                        <!-- 发疹期描述 -->
+                        <div class="absolute bottom-0 left-0 right-0 h-1/4 bg-gray-500/60 dark:bg-gray-700/70 flex items-center justify-center px-4">
+                            <p class="text-center text-gray-900 dark:text-white text-sm md:text-base">发疹期<br/>出现红斑和水疱，伴有刺痛感</p>
+                        </div>
+                    </div>
+                    
+                    <!-- 结痂期内容 -->
+                    <div id="scabStage" class="absolute inset-0 bg-gradient-to-br from-amber-50 to-amber-100 dark:from-amber-900/50 dark:to-amber-800/50 grid grid-cols-4 gap-4 p-8 w-full h-full hidden">
+                        <!-- 12个结痂组件 -->
+                        <div class="scab-button aspect-square rounded-full bg-amber-300 dark:bg-amber-800 border border-amber-400 dark:border-amber-700 cursor-pointer relative" style="--index: 0; --shed-x: 8px; --shed-y: -6px;">
+                            <div class="scab-inner absolute inset-0 m-auto rounded-full bg-amber-200/80 dark:bg-amber-700/80"></div>
+                        </div>
+                        <div class="scab-button aspect-square rounded-full bg-amber-300 dark:bg-amber-800 border border-amber-400 dark:border-amber-700 cursor-pointer relative" style="--index: 1; --shed-x: -10px; --shed-y: 7px;">
+                            <div class="scab-inner absolute inset-0 m-auto rounded-full bg-amber-200/80 dark:bg-amber-700/80"></div>
+                        </div>
+                        <div class="scab-button aspect-square rounded-full bg-amber-300 dark:bg-amber-800 border border-amber-400 dark:border-amber-700 cursor-pointer relative" style="--index: 2; --shed-x: 6px; --shed-y: 9px;">
+                            <div class="scab-inner absolute inset-0 m-auto rounded-full bg-amber-200/80 dark:bg-amber-700/80"></div>
+                        </div>
+                        <div class="scab-button aspect-square rounded-full bg-amber-300 dark:bg-amber-800 border border-amber-400 dark:border-amber-700 cursor-pointer relative" style="--index: 3; --shed-x: -8px; --shed-y: -7px;">
+                            <div class="scab-inner absolute inset-0 m-auto rounded-full bg-amber-200/80 dark:bg-amber-700/80"></div>
+                        </div>
+                        <div class="scab-button aspect-square rounded-full bg-amber-300 dark:bg-amber-800 border border-amber-400 dark:border-amber-700 cursor-pointer relative" style="--index: 4; --shed-x: 9px; --shed-y: -8px;">
+                            <div class="scab-inner absolute inset-0 m-auto rounded-full bg-amber-200/80 dark:bg-amber-700/80"></div>
+                        </div>
+                        <div class="scab-button aspect-square rounded-full bg-amber-300 dark:bg-amber-800 border border-amber-400 dark:border-amber-700 cursor-pointer relative" style="--index: 5; --shed-x: -6px; --shed-y: 6px;">
+                            <div class="scab-inner absolute inset-0 m-auto rounded-full bg-amber-200/80 dark:bg-amber-700/80"></div>
+                        </div>
+                        <div class="scab-button aspect-square rounded-full bg-amber-300 dark:bg-amber-800 border border-amber-400 dark:border-amber-700 cursor-pointer relative" style="--index: 6; --shed-x: 7px; --shed-y: 5px;">
+                            <div class="scab-inner absolute inset-0 m-auto rounded-full bg-amber-200/80 dark:bg-amber-700/80"></div>
+                        </div>
+                        <div class="scab-button aspect-square rounded-full bg-amber-300 dark:bg-amber-800 border border-amber-400 dark:border-amber-700 cursor-pointer relative" style="--index: 7; --shed-x: -9px; --shed-y: -9px;">
+                            <div class="scab-inner absolute inset-0 m-auto rounded-full bg-amber-200/80 dark:bg-amber-700/80"></div>
+                        </div>
+                        <div class="scab-button aspect-square rounded-full bg-amber-300 dark:bg-amber-800 border border-amber-400 dark:border-amber-700 cursor-pointer relative" style="--index: 8; --shed-x: 8px; --shed-y: -7px;">
+                            <div class="scab-inner absolute inset-0 m-auto rounded-full bg-amber-200/80 dark:bg-amber-700/80"></div>
+                        </div>
+                        <div class="scab-button aspect-square rounded-full bg-amber-300 dark:bg-amber-800 border border-amber-400 dark:border-amber-700 cursor-pointer relative" style="--index: 9; --shed-x: -7px; --shed-y: 8px;">
+                            <div class="scab-inner absolute inset-0 m-auto rounded-full bg-amber-200/80 dark:bg-amber-700/80"></div>
+                        </div>
+                        <div class="scab-button aspect-square rounded-full bg-amber-300 dark:bg-amber-800 border border-amber-400 dark:border-amber-700 cursor-pointer relative" style="--index: 10; --shed-x: 6px; --shed-y: 4px;">
+                            <div class="scab-inner absolute inset-0 m-auto rounded-full bg-amber-200/80 dark:bg-amber-700/80"></div>
+                        </div>
+                        <div class="scab-button aspect-square rounded-full bg-amber-300 dark:bg-amber-800 border border-amber-400 dark:border-amber-700 cursor-pointer relative" style="--index: 11; --shed-x: -8px; --shed-y: -5px;">
+                            <div class="scab-inner absolute inset-0 m-auto rounded-full bg-amber-200/80 dark:bg-amber-700/80"></div>
+                        </div>
+                        
+                        <!-- 结痂期描述 -->
+                        <div class="absolute bottom-0 left-0 right-0 h-1/4 bg-gray-500/60 dark:bg-gray-700/70 flex items-center justify-center px-4">
+                            <p class="text-center text-gray-900 dark:text-white text-sm md:text-base">结痂期<br/>水疱逐渐干涸结痂</p>
+                        </div>
+                    </div>
+                    
+                    <!-- 后遗痛期内容 -->
+                    <div id="postherpeticStage" class="absolute inset-0 bg-gradient-to-br from-red-900/10 to-purple-900/10 dark:from-red-900/30 dark:to-purple-900/30 overflow-hidden">
+                        <!-- 疼痛闪电条将通过JavaScript动态生成 -->
+                        
+                        <!-- 后遗痛期描述 - 修复显示问题 -->
+                        <div class="absolute bottom-0 left-0 right-0 h-1/4 bg-gray-500/60 dark:bg-gray-700/70 flex items-center justify-center px-4 z-20">
+                            <p class="text-center text-gray-900 dark:text-white text-sm md:text-base">后遗痛期<br/>神经痛，如电击般的刺痛感</p>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 病程进度控制滑块 -->
+                <div class="w-full">
+                    <!-- 滑块组件 -->
+                    <input type="range" min="0" max="100" value="0" class="progress-slider w-full h-3 bg-gray-200 dark:bg-gray-700 rounded-lg appearance-none cursor-pointer accent-red-500">
+                    
+                    <!-- 滑块配套阶段标识 -->
+                    <div class="flex justify-between px-2 mt-2">
+                        <!-- 前驱期 -->
+                        <div class="flex flex-col items-center">
+                            <div class="w-8 h-8 rounded-full flex items-center justify-center shadow-md bg-gradient-to-br from-orange-400 to-red-600 dark:from-orange-600 dark:to-red-800">
+                                <i class="fa fa-fire text-sm text-white"></i>
+                            </div>
+                            <span class="text-xs mt-1 text-center">前驱期</span>
+                        </div>
+                        
+                        <!-- 发疹期 -->
+                        <div class="flex flex-col items-center">
+                            <div class="w-8 h-8 rounded-full flex items-center justify-center bg-gradient-to-br from-red-400 to-red-700 shadow-md">
+                                <i class="fa fa-tint text-sm text-white"></i>
+                            </div>
+                            <span class="text-xs mt-1 text-center">发疹期</span>
+                        </div>
+                        
+                        <!-- 结痂期 -->
+                        <div class="flex flex-col items-center">
+                            <div class="w-8 h-8 rounded-full flex items-center justify-center bg-gradient-to-br from-amber-400 to-orange-600 shadow-md">
+                                <i class="fa fa-dot-circle-o text-sm text-white"></i>
+                            </div>
+                            <span class="text-xs mt-1 text-center">结痂期</span>
+                        </div>
+                        
+                        <!-- 后遗痛期 -->
+                        <div class="flex flex-col items-center">
+                            <div class="w-8 h-8 rounded-full flex items-center justify-center bg-gradient-to-br from-purple-400 to-purple-700 shadow-md">
+                                <i class="fa fa-bolt text-sm text-white"></i>
+                            </div>
+                            <span class="text-xs mt-1 text-center">后遗痛期</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 医疗提示信息 - 靠近页面底部 -->
+        <div class="absolute bottom-8 left-0 right-0 px-6 text-center">
+            <p class="text-sm text-gray-500 dark:text-gray-400">此体验仅供教育目的，不能代替专业医疗建议<br/>如有疑似症状，请及时就医</p>
+        </div>
+    </div>
+    
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const slider = document.querySelector('.progress-slider');
+            const visualizationContainer = document.getElementById('visualizationContainer');
+            const prodromalStage = document.getElementById('prodromalStage');
+            const rashStage = document.getElementById('rashStage');
+            const scabStage = document.getElementById('scabStage');
+            const postherpeticStage = document.getElementById('postherpeticStage');
+            const stageButtons = document.querySelectorAll('.stage-button');
+            const scabButtons = document.querySelectorAll('.scab-button');
+            const flameParticles = document.querySelectorAll('.flame-particle i');
+            
+            // 阶段状态标志
+            let isInProdromalStage = false;
+            let isInRashStage = false;
+            let isInScabStage = false;
+            let isInPostherpeticStage = false;
+            let hasPlayedProdromalSound = false;
+            let hasPlayedRashSound = false;
+            let hasPlayedScabSound = false;
+            let hasPlayedPostherpeticSound = false;
+            
+            // 重置所有火焰粒子动画
+            function resetFlameParticles() {
+                flameParticles.forEach(flame => {
+                    flame.style.opacity = '0';
+                    flame.style.animation = 'none';
+                });
+            }
+            
+            // 启动火焰粒子动画 - 优化版，提高显示稳定性和响应速度
+            function startFlameAnimations() {
+                // 确保所有火焰粒子已完全重置
+                resetFlameParticles();
+                
+                // 1. 使用CSS类代替直接样式操作，减少重排重绘
+                // 为火焰粒子添加一个统一的CSS类，确保样式一致性
+                flameParticles.forEach(flame => {
+                    // 不需要移除不存在的类
+                    flame.style.opacity = '0';
+                    flame.style.animation = 'none';
+                    
+                    // 预加载样式
+                    flame.style.visibility = 'visible';
+                    flame.style.transform = 'scale(1)';
+                });
+                
+                // 2. 强制重绘，确保样式更改生效
+                void document.body.offsetWidth;
+                
+                // 3. 一次性将所有粒子添加到动画队列，避免频繁的DOM操作
+                requestAnimationFrame(() => {
+                    // 对所有粒子进行分组，但使用更大的组和更长的延迟，减少渲染压力
+                    const groupSize = 4; // 增加每批数量
+                    
+                    // 为每个火焰粒子设置动画，确保每个批次有足够的间隔时间
+                    for (let i = 0; i < flameParticles.length; i++) {
+                        const flame = flameParticles[i];
+                        const batchIndex = Math.floor(i / groupSize);
+                        const delay = batchIndex * 100; // 增加延迟时间到100ms，给浏览器更多渲染时间
+                        
+                        // 一次性设置所有动画，但错开时间
+                        setTimeout(() => {
+                            // 确保动画在同一个requestAnimationFrame中处理
+                            requestAnimationFrame(() => {
+                                // 使用CSS类控制动画，避免直接操作style属性
+                                flame.style.opacity = '1';
+                                flame.style.animation = 'flameBurn 1.2s infinite ease-in-out';
+                            });
+                        }, delay);
+                    }
+                });
+            }
+            
+            // 创建前驱期喷气音效函数
+            function playProdromalSound() {
+                // 创建音频上下文
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                const audioCtx = new AudioContext();
+                
+                // 创建音频源和配置
+                const oscillator = audioCtx.createOscillator();
+                const gainNode = audioCtx.createGain();
+                const filterNode = audioCtx.createBiquadFilter(); // 添加滤波器获得更好的喷气效果
+                
+                // 连接节点
+                oscillator.connect(filterNode);
+                filterNode.connect(gainNode);
+                gainNode.connect(audioCtx.destination);
+                
+                // 设置滤波器为高通滤波器，增强喷气声的特征
+                filterNode.type = 'highpass';
+                filterNode.frequency.setValueAtTime(300, audioCtx.currentTime);
+                
+                // 设置音效参数（缩短的喷气声音，300-800Hz频率范围）
+                oscillator.type = 'sawtooth'; // 使用锯齿波获得更粗犷的喷气声
+                
+                // 分段控制频率变化，模拟喷气效果（更紧凑的频率变化）
+                let currentTime = audioCtx.currentTime;
+                oscillator.frequency.setValueAtTime(300, currentTime);
+                oscillator.frequency.exponentialRampToValueAtTime(700, currentTime + 0.3);
+                oscillator.frequency.exponentialRampToValueAtTime(400, currentTime + 0.7);
+                oscillator.frequency.exponentialRampToValueAtTime(500, currentTime + 1.0);
+                oscillator.frequency.exponentialRampToValueAtTime(300, currentTime + 1.5);
+                
+                // 设置音量包络，缩短到1.5秒并降低整体音量
+                gainNode.gain.setValueAtTime(0, currentTime);
+                gainNode.gain.linearRampToValueAtTime(0.2, currentTime + 0.2); // 降低音量
+                
+                // 创建简化的波动效果，保持喷气特征
+                gainNode.gain.setValueAtTime(0.2, currentTime + 0.5);
+                gainNode.gain.exponentialRampToValueAtTime(0.15, currentTime + 1.0);
+                gainNode.gain.exponentialRampToValueAtTime(0.001, currentTime + 1.5); // 最终淡出
+                
+                // 播放音效，总时长1.5秒
+                oscillator.start();
+                oscillator.stop(audioCtx.currentTime + 1.5);
+            }
+            
+            // 重置所有阶段状态标志
+            function resetStageFlags() {
+                hasPlayedProdromalSound = false;
+                hasPlayedRashSound = false;
+                hasPlayedScabSound = false;
+                hasPlayedPostherpeticSound = false;
+            }
+            
+            // 创建发疹期音效函数（使用原结痂期音效）
+            function playRashSound() {
+                // 创建音频上下文
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                const audioCtx = new AudioContext();
+                
+                // 创建音频源和配置
+                const oscillator = audioCtx.createOscillator();
+                const gainNode = audioCtx.createGain();
+                
+                // 连接节点
+                oscillator.connect(gainNode);
+                gainNode.connect(audioCtx.destination);
+                
+                // 设置音效参数（低沉脆响，200-600Hz频率范围）- 原结痂期音效
+                oscillator.type = 'sine';
+                
+                // 自动重复播放2遍
+                let currentTime = audioCtx.currentTime;
+                
+                // 第一遍
+                oscillator.frequency.setValueAtTime(200, currentTime);
+                oscillator.frequency.exponentialRampToValueAtTime(600, currentTime + 0.15);
+                gainNode.gain.setValueAtTime(0, currentTime);
+                gainNode.gain.linearRampToValueAtTime(0.25, currentTime + 0.05);
+                gainNode.gain.exponentialRampToValueAtTime(0.001, currentTime + 0.3);
+                
+                // 第二遍（延迟0.4秒）
+                currentTime += 0.4;
+                oscillator.frequency.setValueAtTime(220, currentTime); // 稍微调整频率
+                oscillator.frequency.exponentialRampToValueAtTime(620, currentTime + 0.15);
+                gainNode.gain.setValueAtTime(0, currentTime);
+                gainNode.gain.linearRampToValueAtTime(0.25, currentTime + 0.05);
+                gainNode.gain.exponentialRampToValueAtTime(0.001, currentTime + 0.3);
+                
+                // 播放音效
+                oscillator.start();
+                oscillator.stop(audioCtx.currentTime + 1.0);
+            }
+            
+            // 创建结痂期音效函数（低沉的咚咚声）
+            function playScabSound() {
+                // 创建音频上下文
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                const audioCtx = new AudioContext();
+                
+                // 创建音频源和配置
+                const oscillator = audioCtx.createOscillator();
+                const gainNode = audioCtx.createGain();
+                const filterNode = audioCtx.createBiquadFilter(); // 添加滤波器增强低沉效果
+                
+                // 连接节点
+                oscillator.connect(filterNode);
+                filterNode.connect(gainNode);
+                gainNode.connect(audioCtx.destination);
+                
+                // 设置滤波器为低通滤波器，增强低沉声音特征
+                filterNode.type = 'lowpass';
+                filterNode.frequency.setValueAtTime(250, audioCtx.currentTime);
+                
+                // 设置音效参数（低沉的咚咚声，80-200Hz频率范围）
+                oscillator.type = 'triangle'; // 使用三角波获得更圆润的低音效果
+                
+                // 缩短时长，但保持低沉咚咚声的效果
+                let currentTime = audioCtx.currentTime;
+                
+                // 创建连续的咚咚声，减少数量以缩短总时长
+                for (let i = 0; i < 6; i++) {
+                    // 为每个气泡创建一个"咚"的声音
+                    const noteTime = currentTime + (i * 0.2); // 保持每个音符间隔200ms
+                    
+                    // 随机微调频率，使声音更自然
+                    const baseFreq = 80 + Math.random() * 20; // 80-100Hz范围内
+                    
+                    // 设置音符的频率变化
+                    oscillator.frequency.setValueAtTime(baseFreq, noteTime);
+                    oscillator.frequency.exponentialRampToValueAtTime(baseFreq * 2, noteTime + 0.05);
+                    oscillator.frequency.exponentialRampToValueAtTime(baseFreq * 1.5, noteTime + 0.15);
+                    
+                    // 设置音量包络，创建短促的"咚"声效果
+                    gainNode.gain.setValueAtTime(0, noteTime);
+                    gainNode.gain.linearRampToValueAtTime(0.3, noteTime + 0.03);
+                    gainNode.gain.exponentialRampToValueAtTime(0.001, noteTime + 0.2);
+                }
+                
+                // 总时长设置为1.5秒，缩短音频长度
+                oscillator.start();
+                oscillator.stop(audioCtx.currentTime + 1.5);
+            }
+            
+            // 创建后遗痛期刺痛音效函数
+            function playPostherpeticSound() {
+                // 创建音频上下文
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                const audioCtx = new AudioContext();
+                
+                // 创建音频源和配置
+                const oscillator = audioCtx.createOscillator();
+                const gainNode = audioCtx.createGain();
+                
+                // 连接节点
+                oscillator.connect(gainNode);
+                gainNode.connect(audioCtx.destination);
+                
+                // 设置音效参数（高频刺痛脉冲，4-6kHz频率范围）
+                // 修改为更贴合"神经刺痛"主题的音效
+                oscillator.type = 'square'; // 使用方波获得更尖锐的音色
+                
+                // 创建三次重复的刺痛感音效，总时长约1.2秒
+                let currentTime = audioCtx.currentTime;
+                
+                // 第一次刺痛
+                oscillator.frequency.setValueAtTime(4000, currentTime);
+                oscillator.frequency.exponentialRampToValueAtTime(6000, currentTime + 0.1);
+                gainNode.gain.setValueAtTime(0, currentTime);
+                gainNode.gain.linearRampToValueAtTime(0.2, currentTime + 0.02);
+                gainNode.gain.exponentialRampToValueAtTime(0.001, currentTime + 0.15);
+                
+                // 第二次刺痛
+                currentTime += 0.3;
+                oscillator.frequency.setValueAtTime(4500, currentTime);
+                oscillator.frequency.exponentialRampToValueAtTime(6500, currentTime + 0.1);
+                gainNode.gain.setValueAtTime(0, currentTime);
+                gainNode.gain.linearRampToValueAtTime(0.22, currentTime + 0.02);
+                gainNode.gain.exponentialRampToValueAtTime(0.001, currentTime + 0.15);
+                
+                // 第三次刺痛
+                currentTime += 0.3;
+                oscillator.frequency.setValueAtTime(4200, currentTime);
+                oscillator.frequency.exponentialRampToValueAtTime(5800, currentTime + 0.1);
+                gainNode.gain.setValueAtTime(0, currentTime);
+                gainNode.gain.linearRampToValueAtTime(0.18, currentTime + 0.02);
+                gainNode.gain.exponentialRampToValueAtTime(0.001, currentTime + 0.15);
+                
+                // 播放音效
+                oscillator.start();
+                oscillator.stop(audioCtx.currentTime + 1.2);
+            }
+            
+            // 触发发疹期动画
+            function triggerRashAnimation() {
+                // 重置所有动画类
+                stageButtons.forEach(button => {
+                    button.classList.remove('rash-appear');
+                });
+                
+                // 强制重绘
+                void document.body.offsetWidth;
+                
+                // 设置所有泡泡为初始状态（小尺寸、随机位置）
+                stageButtons.forEach(button => {
+                    button.style.transform = `translate(var(--random-x), var(--random-y)) scale(0.4)`;
+                    button.style.opacity = '1';
+                });
+                
+                // 按顺序依次触发泡泡膨胀动画，每个泡泡有延迟
+                stageButtons.forEach((button, index) => {
+                    setTimeout(() => {
+                        button.classList.add('rash-appear');
+                    }, index * 200); // 每个泡泡间隔200ms依次膨胀
+                });
+            }
+            
+            // 重置发疹期动画
+            function resetRashAnimation() {
+                stageButtons.forEach(button => {
+                    button.classList.remove('rash-appear');
+                });
+            }
+            
+            // 触发结痂期动画
+            function triggerScabAnimation() {
+                // 重置所有动画类和样式
+                scabButtons.forEach(button => {
+                    // 移除所有动画类
+                    button.classList.remove('scab-appear');
+                    const inner = button.querySelector('.scab-inner');
+                    inner.classList.remove('shed', 'reset');
+                    
+                    // 确保初始可见性
+                    button.style.opacity = '1'; // 立即设置为可见，而不是依赖动画
+                    button.style.transform = 'scale(1)';
+                });
+                
+                // 强制重绘
+                void document.body.offsetWidth;
+                
+                // 使用更简单、更直接的方式显示所有结痂小部件
+                // 不再依赖复杂的动画链，避免可能的冲突
+                scabButtons.forEach((button, index) => {
+                    // 使用非常小的延迟，确保所有元素快速显示
+                    setTimeout(() => {
+                        requestAnimationFrame(() => {
+                            // 直接设置为完全可见
+                            button.style.opacity = '1';
+                            
+                            // 添加简单的出现动画，避免过于突兀
+                            button.classList.add('scab-appear');
+                            
+                            // 简化动画循环，避免过于复杂导致的问题
+                            const inner = button.querySelector('.scab-inner');
+                            
+                            // 先等待一段时间让用户看到结痂
+                            setTimeout(() => {
+                                // 只添加脱落动画，但不再重复触发
+                                // 这样可以避免动画冲突和性能问题
+                                inner.classList.add('shed');
+                            }, 1000 + index * 200); // 错开每个结痂的脱落时间
+                        });
+                    }, index * 50); // 极小的延迟，确保快速显示
+                });
+            }
+            
+            // 重置结痂期动画
+            function resetScabAnimation() {
+                scabButtons.forEach(button => {
+                    button.classList.remove('scab-appear');
+                    const inner = button.querySelector('.scab-inner');
+                    inner.classList.remove('shed', 'reset');
+                });
+            }
+            
+            // 创建疼痛闪电条
+            function createLightningBolt() {
+                // 只移除闪电条元素，保留其他内容
+                const lightningElements = postherpeticStage.querySelectorAll('.pain-flash');
+                lightningElements.forEach(el => el.remove());
+                
+                // 控制闪电条总数为6个，避免满屏效果
+                const totalLightnings = 6;
+                
+                // 创建固定数量的闪电条
+                for (let i = 0; i < totalLightnings; i++) {
+                    createSingleLightning();
+                }
+                
+                // 创建单个闪电条的函数
+                function createSingleLightning() {
+                    const lightning = document.createElement('div');
+                    const randomWidth = 15 + Math.random() * 30; // 减小宽度范围至15px~45px
+                    const randomLeft = Math.random() * 90; // 0~90%
+                    const randomTop = Math.random() * 90; // 0~90%
+                    const randomDelay = Math.random() * 1; // 0~1s
+                    
+                    // 弱化视觉冲击感，调整颜色和阴影
+                    lightning.className = 'pain-flash absolute';
+                    lightning.style.cssText = `
+                        height: 1.5px; /* 减小高度 */
+                        width: ${randomWidth}px;
+                        background: linear-gradient(to right, #f87171, #ec4899); /* 使用较柔和的红色 */
+                        color: #f87171;
+                        box-shadow: 0 0 4px 0.5px currentColor; /* 减小阴影效果 */
+                        left: ${randomLeft}%;
+                        top: ${randomTop}%;
+                        --random-w: ${20 + Math.random() * 30}px;
+                        animation-delay: ${randomDelay}s;
+                        z-index: 10; /* 确保闪电条在描述下方 */
+                    `;
+                    
+                    postherpeticStage.appendChild(lightning);
+                    
+                    // 闪电条动画结束后重新创建新的闪电条，保持动态效果但不增加总数
+                    lightning.addEventListener('animationend', function() {
+                        // 移除当前闪电条
+                        this.remove();
+                        
+                        // 延迟一段时间后创建新的闪电条，保持适当的间隔
+                        setTimeout(createSingleLightning, 100 + Math.random() * 300);
+                    });
+                }
+                
+                // 定期检查并确保闪电条数量保持在设定值
+                setInterval(() => {
+                    const currentLightnings = postherpeticStage.querySelectorAll('.pain-flash');
+                    const missingCount = totalLightnings - currentLightnings.length;
+                    
+                    if (missingCount > 0) {
+                        for (let i = 0; i < missingCount; i++) {
+                            setTimeout(createSingleLightning, Math.random() * 200);
+                        }
+                    }
+                }, 1000);
+            }
+            
+            // 重置所有阶段显示
+            function resetAllStages() {
+                // 隐藏所有阶段容器
+                prodromalStage.classList.add('hidden');
+                rashStage.classList.add('hidden');
+                scabStage.classList.add('hidden');
+                postherpeticStage.classList.add('hidden');
+                
+                // 重置火焰粒子动画
+                resetFlameParticles();
+                
+                // 重置发疹期动画
+                resetRashAnimation();
+                
+                // 重置结痂期动画
+                resetScabAnimation();
+            }
+            
+            // 初始化设置
+            function init() {
+                // 隐藏所有阶段内容
+                resetAllStages();
+                
+                // 初始化发疹期泡泡为隐藏状态
+                stageButtons.forEach(button => {
+                    button.style.transform = 'translate(0, 0) scale(0)';
+                    button.style.opacity = '0';
+                });
+                
+                // 初始化结痂期组件为隐藏状态
+                scabButtons.forEach(button => {
+                    button.style.opacity = '0';
+                });
+            }
+            
+            // 初始化页面
+            init();
+            
+            // 根据滑块值处理阶段切换
+            slider.addEventListener('input', function() {
+                const value = parseInt(this.value);
+                
+                // 检查是否进入前驱期
+                const currentInProdromal = value >= 0 && value <= 25;
+                if (currentInProdromal) {
+                    resetAllStages();
+                    prodromalStage.classList.remove('hidden');
+                    
+                    // 首次进入前驱期，触发动画和音效
+                    if (!hasPlayedProdromalSound) {
+                        hasPlayedProdromalSound = true;
+                        resetFlameParticles(); // 确保动画正确重置
+                        startFlameAnimations(); // 启动火焰粒子动画
+                        playProdromalSound();
+                    }
+                    
+                    // 重置其他阶段状态
+                    hasPlayedRashSound = false;
+                    hasPlayedScabSound = false;
+                    hasPlayedPostherpeticSound = false;
+                }
+                // 检查是否进入发疹期
+                else if (value > 25 && value <= 50) {
+                    resetAllStages();
+                    rashStage.classList.remove('hidden');
+                    
+                    // 首次进入发疹期，触发动画和音效
+                    if (!hasPlayedRashSound) {
+                        hasPlayedRashSound = true;
+                        triggerRashAnimation();
+                        playRashSound();
+                    }
+                    
+                    // 重置其他阶段状态
+                    hasPlayedProdromalSound = false;
+                    hasPlayedScabSound = false;
+                    hasPlayedPostherpeticSound = false;
+                }
+                // 检查是否进入结痂期
+                else if (value > 50 && value <= 75) {
+                    resetAllStages();
+                    scabStage.classList.remove('hidden');
+                    
+                    // 首次进入结痂期，触发动画和音效
+                    if (!hasPlayedScabSound) {
+                        hasPlayedScabSound = true;
+                        triggerScabAnimation();
+                        playScabSound();
+                    }
+                    
+                    // 重置其他阶段状态
+                    hasPlayedProdromalSound = false;
+                    hasPlayedRashSound = false;
+                    hasPlayedPostherpeticSound = false;
+                }
+                // 检查是否进入后遗痛期
+                else if (value > 75 && value <= 100) {
+                    resetAllStages();
+                    postherpeticStage.classList.remove('hidden');
+                    
+                    // 首次进入后遗痛期，触发动画和音效
+                    if (!hasPlayedPostherpeticSound) {
+                        hasPlayedPostherpeticSound = true;
+                        createLightningBolt();
+                        playPostherpeticSound();
+                    }
+                    
+                    // 重置其他阶段状态
+                    hasPlayedProdromalSound = false;
+                    hasPlayedRashSound = false;
+                    hasPlayedScabSound = false;
+                }
+            });
+            
+            // 模拟明暗模式切换（实际项目中可根据系统设置自动切换）
+            document.addEventListener('keydown', function(e) {
+                if (e.key === 'd' || e.key === 'D') {
+                    document.documentElement.classList.toggle('dark');
+                }
+            });
+            
+            // 初始化检查系统主题
+            if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+                document.documentElement.classList.add('dark');
+            }
+            
+            // 页面切换逻辑 - 从B页面向右滑动返回A页面
+            let startX = 0;
+            let currentX = 0;
+            let isDragging = false;
+            let pageXOffset = 0;
+            
+            document.addEventListener('touchstart', function(e) {
+                // 避免在滑块区域触发页面切换
+                const isInSliderArea = e.target.closest('.progress-slider') || e.target.closest('.symptom-slider');
+                if (isInSliderArea) return;
+                
+                startX = e.touches[0].clientX;
+                pageXOffset = 0;
+                isDragging = true;
+            });
+            
+            document.addEventListener('touchmove', function(e) {
+                // 避免在滑块区域触发页面切换
+                const isInSliderArea = e.target.closest('.progress-slider') || e.target.closest('.symptom-slider');
+                if (isInSliderArea || !isDragging) return;
+                
+                currentX = e.touches[0].clientX;
+                const diff = currentX - startX;
+                
+                // 只允许向右滑动（返回pageA）
+                if (diff > 0) {
+                    // 优化灵敏度：移除0.5的缩放因子，使拖动更敏感
+                    pageXOffset = Math.min(diff, window.innerWidth * 0.7);
+                    
+                    // 应用拖动效果到页面元素而非body
+                    const pageB = document.getElementById('pageB');
+                    pageB.style.transform = `translateX(${pageXOffset}px)`;
+                    
+                    // 降低页面不透明度，增强过渡效果
+                    pageB.style.opacity = 1 - (pageXOffset / window.innerWidth * 0.5);
+                    
+                    e.preventDefault();
+                }
+            });
+            
+            document.addEventListener('touchend', function() {
+                if (!isDragging) return;
+                isDragging = false;
+                
+                const threshold = 80; // 降低阈值，提高灵敏度
+                
+                // 向右滑动超过阈值，返回页面A
+                if (pageXOffset > threshold) {
+                    // 平滑过渡到完全可见位置
+                    const pageB = document.getElementById('pageB');
+                    pageB.style.transition = 'transform 0.8s cubic-bezier(0.25, 0.46, 0.45, 0.94), opacity 0.8s ease';
+                    pageB.style.transform = `translateX(${window.innerWidth}px)`;
+                    pageB.style.opacity = 0;
+                    
+                    // 延迟跳转，等待动画完成
+                    setTimeout(() => {
+                        window.location.href = 'pageA.html';
+                    }, 600);
+                } else {
+                    // 未超过阈值，回弹到原位
+                    const pageB = document.getElementById('pageB');
+                    pageB.style.transition = 'transform 0.5s cubic-bezier(0.25, 0.46, 0.45, 0.94), opacity 0.5s ease';
+                    pageB.style.transform = 'translateX(0)';
+                    pageB.style.opacity = 1;
+                }
+            });
+        });
+    </script>
+</body>
+</html>

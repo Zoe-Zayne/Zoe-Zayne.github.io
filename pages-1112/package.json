@@ -1,0 +1,16 @@
+{
+  "name": "mobile-page-transition",
+  "version": "1.0.0",
+  "description": "移动端页面滑动切换示例",
+  "main": "index.html",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "serve": "npx http-server -p 3000"
+  },
+  "keywords": ["mobile", "gesture", "transition", "touch"],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "http-server": "^14.1.1"
+  }
+}
